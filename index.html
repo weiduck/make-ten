@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>湊十小幫手</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; font-family: "PingFang TC", "Noto Sans TC", sans-serif; background: #fdf8ef; color: #333; }
+  #app { height: 100%; display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 14px; }
+  h1 { margin: 6px 0; font-size: 34px; }
+  .menu { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; width: min(720px, 100%); margin-top: 10px; }
+  .menu button { font-size: 28px; padding: 28px 10px; border-radius: 22px; border: none; background: #ffd56b; box-shadow: 0 4px 0 #d8a93a; font-weight: bold; }
+  .menu button small { display: block; font-size: 18px; font-weight: normal; margin-top: 8px; color: #6b5420; }
+  .teacher-btn { margin-top: 24px; background: none; border: 1px solid #bbb; border-radius: 10px; padding: 8px 16px; font-size: 16px; color: #888; }
+  .topbar { width: min(900px, 100%); display: flex; justify-content: space-between; align-items: center; font-size: 20px; }
+  .topbar button { font-size: 18px; padding: 8px 14px; border-radius: 10px; border: 1px solid #ccc; background: #fff; }
+  .question { font-size: 56px; font-weight: bold; letter-spacing: 4px; }
+  .frames { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; }
+  .frame { display: grid; grid-template-columns: repeat(5, 62px); grid-template-rows: repeat(2, 62px); gap: 6px; padding: 8px; background: #fff; border: 4px solid #555; border-radius: 10px; }
+  .cell { border: 2px dashed #bbb; border-radius: 8px; display: flex; align-items: center; justify-content: center; position: relative; font-size: 18px; color: #999; }
+  .cell .dot { width: 46px; height: 46px; border-radius: 50%; }
+  .cell.r .dot { background: #e5484d; }
+  .cell.b .dot { background: #3b82f6; }
+  .cell.g .dot { background: none; border: 3px dashed #3b82f6; }
+  .cell.x .dot { background: #f3b0b2; }
+  .cell.x::after { content: "✕"; position: absolute; font-size: 44px; color: #555; }
+  .cell .n { position: absolute; top: 2px; left: 5px; font-size: 14px; color: #999; }
+  .frame-label { text-align: center; font-size: 20px; margin-top: 4px; color: #666; }
+  .prompt { font-size: 30px; text-align: center; min-height: 44px; }
+  .answer-row { display: flex; align-items: center; gap: 14px; }
+  .ansbox { min-width: 130px; height: 80px; border: 4px solid #333; border-radius: 14px; font-size: 52px; font-weight: bold; display: flex; align-items: center; justify-content: center; background: #fff; }
+  .ansbox.wrong { border-color: #e5484d; animation: shake .3s; }
+  @keyframes shake { 25% { transform: translateX(-8px);} 75% { transform: translateX(8px);} }
+  .keypad { display: grid; grid-template-columns: repeat(6, 86px); gap: 10px; }
+  .keypad button { height: 76px; font-size: 34px; border-radius: 14px; border: none; background: #fff; box-shadow: 0 3px 0 #bbb; font-weight: bold; }
+  .keypad .ok { background: #4caf50; color: #fff; box-shadow: 0 3px 0 #2e7d32; font-size: 26px; }
+  .keypad .del { font-size: 22px; background: #eee; }
+  .feedback { font-size: 26px; min-height: 36px; color: #2e7d32; font-weight: bold; text-align: center; }
+  .feedback.bad { color: #e5484d; }
+  .hint-btn { font-size: 20px; padding: 10px 18px; border-radius: 12px; border: 2px solid #3b82f6; background: #fff; color: #3b82f6; }
+  .done { font-size: 40px; text-align: center; margin-top: 60px; }
+  .done button { margin-top: 30px; font-size: 28px; padding: 16px 40px; border-radius: 16px; border: none; background: #ffd56b; box-shadow: 0 4px 0 #d8a93a; }
+  table { border-collapse: collapse; font-size: 16px; background: #fff; }
+  td, th { border: 1px solid #ccc; padding: 4px 8px; text-align: center; }
+  .rec { width: min(900px, 100%); overflow: auto; flex: 1; }
+  .rec h2 { font-size: 22px; margin: 14px 0 6px; }
+  .rec .tools button { font-size: 16px; padding: 6px 12px; margin-right: 8px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const STORAGE_KEY = 'make_ten_v1';
+const ROUND = 10;
+const MODES = {
+  ten:  { name: '① 湊十', desc: '幾個就滿 10？' },
+  add:  { name: '② 過十加法', desc: '先湊成 10 再加' },
+  sub:  { name: '③ 退位減法', desc: '先從 10 拿走' },
+  fast: { name: '④ 快答挑戰', desc: '直接說答案' },
+};
+const app = document.getElementById('app');
+let S = null; // 目前回合
+
+function rand(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+function load() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; } catch (e) { return []; } }
+function save(rec) { const all = load(); all.push(rec); localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); }
+function fill(spec) { // spec: [['r',3],['e',7]] → 10 格
+  const out = []; spec.forEach(([c, n]) => { for (let i = 0; i < n; i++) out.push(c); });
+  while (out.length < 10) out.push('e'); return out.slice(0, 10);
+}
+
+// ---- 出題 ----
+function genAdd() { let a, b; do { a = rand(2, 9); b = rand(2, 9); } while (a + b <= 10); return [a, b]; }
+function genSub() { let a, b; do { a = rand(11, 18); b = rand(2, 9); } while (a % 10 >= b || a - b > 9 || a - b < 1); return [a, b]; }
+
+function makeQuestion(mode) {
+  if (mode === 'fast') mode = Math.random() < 0.5 ? 'fadd' : 'fsub';
+  if (mode === 'ten') {
+    const n = rand(1, 9);
+    return { mode, q: `${n} + ？ = 10`, final: `${n} 和 ${10 - n} 是好朋友，合起來是 10`, steps: [
+      { prompt: `${n} 再加幾個就滿 10？`, ans: 10 - n, frames: [fill([['r', n]])] },
+    ]};
+  }
+  if (mode === 'add') {
+    let [a, b] = genAdd(); const show = `${a} + ${b}`;
+    let note = '';
+    if (b > a) { [a, b] = [b, a]; note = `（先看大的 ${a}）`; }
+    const need = 10 - a, rest = b - need;
+    return { mode, q: show, final: `${show} = ${a + b}`, steps: [
+      { prompt: `${a} 還差幾個就滿 10？${note}`, ans: need, frames: [fill([['r', a]]), fill([['b', b]])] },
+      { prompt: `${b} 搬走 ${need} 個，還剩幾個？`, ans: rest, frames: [fill([['r', a], ['b', need]]), fill([['b', rest], ['g', need]])] },
+      { prompt: `10 和 ${rest} 合起來是多少？`, ans: 10 + rest, frames: [fill([['r', a], ['b', need]]), fill([['b', rest]])] },
+    ]};
+  }
+  if (mode === 'sub') {
+    const [a, b] = genSub(); const ones = a - 10, left = 10 - b;
+    return { mode, q: `${a} − ${b}`, final: `${a} − ${b} = ${a - b}`, steps: [
+      { prompt: `${a} 是 10 和 ${ones}。從 10 拿走 ${b} 個，剩幾個？`, ans: left, frames: [fill([['r', 10]]), fill([['r', ones]])] },
+      { prompt: `${left} 和 ${ones} 合起來是多少？`, ans: left + ones, frames: [fill([['x', b], ['r', left]]), fill([['r', ones]])] },
+    ]};
+  }
+  if (mode === 'fadd') {
+    const [a, b] = genAdd();
+    return { mode: 'fast', q: `${a} + ${b}`, final: `${a} + ${b} = ${a + b}`, steps: [
+      { prompt: '答案是多少？', ans: a + b, frames: [fill([['r', a]]), fill([['b', b]])], hidden: true },
+    ]};
+  }
+  const [a, b] = genSub();
+  return { mode: 'fast', q: `${a} − ${b}`, final: `${a} − ${b} = ${a - b}`, steps: [
+    { prompt: '答案是多少？', ans: a - b, frames: [fill([['r', 10]]), fill([['r', a - 10]])], hidden: true },
+  ]};
+}
+
+// ---- 畫面 ----
+function home() {
+  S = null;
+  app.innerHTML = `<h1>湊十小幫手</h1><div class="menu">${Object.entries(MODES).map(([k, m]) =>
+    `<button data-mode="${k}">${m.name}<small>${m.desc}</small></button>`).join('')}</div>
+    <button class="teacher-btn" id="tbtn">老師紀錄</button>`;
+  app.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => startRound(b.dataset.mode));
+  document.getElementById('tbtn').onclick = teacher;
+}
+
+function startRound(mode) {
+  S = { mode, idx: 0, cur: null };
+  nextQuestion();
+}
+
+function nextQuestion() {
+  if (S.idx >= ROUND) return finish();
+  S.idx++;
+  S.cur = makeQuestion(S.mode);
+  Object.assign(S.cur, { step: 0, input: '', wrong: [], stepWrong: 0, hint: false, start: Date.now(), showFrames: !S.cur.steps[0].hidden });
+  render();
+}
+
+function frameHTML(cells, label, numbered) {
+  return `<div><div class="frame">${cells.map((c, i) =>
+    `<div class="cell ${c}">${c !== 'e' ? '<div class="dot"></div>' : ''}${numbered ? `<span class="n">${i + 1}</span>` : ''}</div>`).join('')}</div>
+    ${label ? `<div class="frame-label">${label}</div>` : ''}</div>`;
+}
+
+function render(fb = '', bad = false) {
+  const c = S.cur, st = c.steps[c.step];
+  const numbered = c.stepWrong >= 2;
+  app.innerHTML = `
+    <div class="topbar"><button id="back">回首頁</button><span>${MODES[S.mode].name}　第 ${S.idx} / ${ROUND} 題</span><span></span></div>
+    <div class="question">${c.q}</div>
+    <div class="frames">${c.showFrames ? st.frames.map(f => frameHTML(f, '', numbered)).join('') : ''}</div>
+    ${!c.showFrames ? '<button class="hint-btn" id="hint">看格子</button>' : ''}
+    <div class="prompt">${st.prompt}</div>
+    <div class="answer-row"><div class="ansbox${bad ? ' wrong' : ''}" id="ans">${c.input}</div></div>
+    <div class="feedback${bad ? ' bad' : ''}">${fb}</div>
+    <div class="keypad">
+      ${[1,2,3,4,5,6,7,8,9,0].map(n => `<button data-k="${n}">${n}</button>`).join('')}
+      <button class="del" data-k="del">倒退</button>
+      <button class="ok" data-k="ok">確定</button>
+    </div>`;
+  document.getElementById('back').onclick = home;
+  const h = document.getElementById('hint');
+  if (h) h.onclick = () => { c.showFrames = true; c.hint = true; render(); };
+  app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => key(b.dataset.k));
+}
+
+function key(k) {
+  const c = S.cur;
+  if (c.locked) return;
+  if (k === 'del') { c.input = c.input.slice(0, -1); return render(); }
+  if (k === 'ok') return check();
+  if (c.input.length < 2) c.input += k;
+  render();
+}
+
+function check() {
+  const c = S.cur, st = c.steps[c.step];
+  if (c.input === '') return;
+  if (Number(c.input) === st.ans) {
+    c.input = ''; c.stepWrong = 0;
+    if (c.step < c.steps.length - 1) { c.step++; return render('對了！下一步'); }
+    c.locked = true;
+    save({ t: new Date().toISOString(), mode: c.mode, q: c.q, ans: st.ans, wrong: c.wrong, ms: Date.now() - c.start, hint: c.hint });
+    // 最後一步：顯示整句
+    if (c.steps.length > 1 || c.mode === 'ten') render(`${c.final} ⭐`); else render(`對了！${c.final} ⭐`);
+    setTimeout(() => { c.locked = false; nextQuestion(); }, 1600);
+  } else {
+    c.wrong.push(`第${c.step + 1}步填${c.input}`);
+    c.stepWrong++; c.input = '';
+    if (c.mode === 'fast' && !c.showFrames) { c.showFrames = true; c.hint = true; }
+    render(c.stepWrong >= 2 ? '看看格子上的號碼，再試一次' : '再想想看', true);
+  }
+}
+
+function finish() {
+  app.innerHTML = `<div class="done">完成 ${ROUND} 題！⭐<br><button id="h">回首頁</button></div>`;
+  document.getElementById('h').onclick = home;
+}
+
+// ---- 老師紀錄 ----
+function teacher() {
+  const all = load();
+  const byMode = {};
+  all.forEach(r => { (byMode[r.mode] = byMode[r.mode] || []).push(r); });
+  const sum = Object.entries(byMode).map(([m, rs]) => {
+    const first = rs.filter(r => r.wrong.length === 0).length;
+    const avg = (rs.reduce((s, r) => s + r.ms, 0) / rs.length / 1000).toFixed(1);
+    return `<tr><td>${MODES[m] ? MODES[m].name : m}</td><td>${rs.length}</td><td>${first}（${Math.round(first / rs.length * 100)}%）</td><td>${avg}</td><td>${rs.filter(r => r.hint).length}</td></tr>`;
+  }).join('');
+  const hard = all.filter(r => r.wrong.length > 0 || r.ms > 20000 || r.hint)
+    .slice(-40).reverse();
+  const rows = all.slice(-80).reverse().map(r => `<tr><td>${new Date(r.t).toLocaleString('zh-TW', { hour12: false })}</td><td>${MODES[r.mode] ? MODES[r.mode].name : r.mode}</td><td>${r.q}</td><td>${r.ans}</td><td>${(r.ms / 1000).toFixed(1)}</td><td>${r.wrong.join('、') || '一次對'}</td><td>${r.hint ? '有' : ''}</td></tr>`).join('');
+  app.innerHTML = `<div class="topbar"><button id="back">回首頁</button><span>老師紀錄（共 ${all.length} 題）</span><span></span></div>
+    <div class="rec">
+      <div class="tools"><button id="copy">複製全部紀錄</button><button id="clr">清除紀錄</button></div>
+      <h2>各模式</h2>
+      <table><tr><th>模式</th><th>題數</th><th>一次就對</th><th>平均秒數</th><th>看格子</th></tr>${sum || '<tr><td colspan="5">還沒有紀錄</td></tr>'}</table>
+      <h2>要注意的題目（錯過、超過 20 秒或看了格子）</h2>
+      <table><tr><th>題目</th><th>秒數</th><th>錯誤</th><th>看格子</th></tr>${hard.map(r => `<tr><td>${r.q}</td><td>${(r.ms / 1000).toFixed(1)}</td><td>${r.wrong.join('、')}</td><td>${r.hint ? '有' : ''}</td></tr>`).join('') || '<tr><td colspan="4">沒有</td></tr>'}</table>
+      <h2>最近 80 題</h2>
+      <table><tr><th>時間</th><th>模式</th><th>題目</th><th>答案</th><th>秒數</th><th>錯誤</th><th>看格子</th></tr>${rows}</table>
+    </div>`;
+  document.getElementById('back').onclick = home;
+  document.getElementById('clr').onclick = () => { if (confirm('確定清除全部紀錄？')) { localStorage.removeItem(STORAGE_KEY); teacher(); } };
+  document.getElementById('copy').onclick = () => {
+    const txt = all.map(r => [r.t, r.mode, r.q, r.ans, (r.ms / 1000).toFixed(1), r.wrong.join('/') || '一次對', r.hint ? '看格子' : ''].join('\t')).join('\n');
+    navigator.clipboard.writeText(txt).then(() => alert('已複製'), () => alert('複製失敗'));
+  };
+}
+
+home();
+</script>
+</body>
+</html>
