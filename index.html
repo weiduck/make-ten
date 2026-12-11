@@ -56,8 +56,8 @@ const STORAGE_KEY = 'make_ten_v1';
 const ROUND = 10;
 const MODES = {
   ten:  { name: '① 湊十', desc: '幾個就滿 10？' },
-  add:  { name: '② 過十加法', desc: '先湊成 10 再加' },
-  sub:  { name: '③ 退位減法', desc: '先從 10 拿走' },
+  add:  { name: '② 過十加法', desc: '先心算，不會再看格子' },
+  sub:  { name: '③ 退位減法', desc: '先心算，不會再看格子' },
   fast: { name: '④ 快答挑戰', desc: '直接說答案' },
 };
 const app = document.getElementById('app');
@@ -132,7 +132,10 @@ function nextQuestion() {
   if (S.idx >= ROUND) return finish();
   S.idx++;
   S.cur = makeQuestion(S.mode);
-  Object.assign(S.cur, { step: 0, input: '', wrong: [], stepWrong: 0, hint: false, start: Date.now(), showFrames: !S.cur.steps[0].hidden });
+  Object.assign(S.cur, { step: 0, input: '', wrong: [], stepWrong: 0, hint: false, start: Date.now(), showFrames: false, mem: true });
+  const c = S.cur;
+  c.total = c.mode === 'ten' ? c.steps[0].ans : c.steps[c.steps.length - 1].ans;
+  c.memPrompt = c.mode === 'ten' ? c.steps[0].prompt : '心算看看，答案是多少？';
   render();
 }
 
@@ -142,8 +145,10 @@ function frameHTML(cells, label, numbered) {
     ${label ? `<div class="frame-label">${label}</div>` : ''}</div>`;
 }
 
+function curStep(c) { return c.mem ? { prompt: c.memPrompt, ans: c.total, frames: c.steps[0].frames } : c.steps[c.step]; }
+function openFrames(c) { c.mem = false; c.showFrames = true; c.hint = true; c.step = 0; c.stepWrong = 0; c.input = ''; }
 function render(fb = '', bad = false) {
-  const c = S.cur, st = c.steps[c.step];
+  const c = S.cur, st = curStep(c);
   const numbered = c.stepWrong >= 2;
   app.innerHTML = `
     <div class="topbar"><button id="back">回首頁</button><span>${MODES[S.mode].name}　第 ${S.idx} / ${ROUND} 題</span><span></span></div>
@@ -160,7 +165,7 @@ function render(fb = '', bad = false) {
     </div>`;
   document.getElementById('back').onclick = home;
   const h = document.getElementById('hint');
-  if (h) h.onclick = () => { c.showFrames = true; c.hint = true; render(); };
+  if (h) h.onclick = () => { openFrames(c); render('我們用格子一步一步來'); };
   app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => key(b.dataset.k));
 }
 
@@ -174,20 +179,20 @@ function key(k) {
 }
 
 function check() {
-  const c = S.cur, st = c.steps[c.step];
+  const c = S.cur, st = curStep(c);
   if (c.input === '') return;
   if (Number(c.input) === st.ans) {
     c.input = ''; c.stepWrong = 0;
-    if (c.step < c.steps.length - 1) { c.step++; return render('對了！下一步'); }
+    if (!c.mem && c.step < c.steps.length - 1) { c.step++; return render('對了！下一步'); }
     c.locked = true;
     save({ t: new Date().toISOString(), mode: c.mode, q: c.q, ans: st.ans, wrong: c.wrong, ms: Date.now() - c.start, hint: c.hint });
     // 最後一步：顯示整句
-    if (c.steps.length > 1 || c.mode === 'ten') render(`${c.final} ⭐`); else render(`對了！${c.final} ⭐`);
+    render(c.hint ? `${c.final} ⭐` : `心算答對！${c.final} ⭐`);
     setTimeout(() => { c.locked = false; nextQuestion(); }, 1600);
   } else {
+    if (c.mem) { c.wrong.push(`心算填${c.input}`); openFrames(c); return render('沒關係，看格子一步一步來', true); }
     c.wrong.push(`第${c.step + 1}步填${c.input}`);
     c.stepWrong++; c.input = '';
-    if (c.mode === 'fast' && !c.showFrames) { c.showFrames = true; c.hint = true; }
     render(c.stepWrong >= 2 ? '看看格子上的號碼，再試一次' : '再想想看', true);
   }
 }
@@ -203,18 +208,18 @@ function teacher() {
   const byMode = {};
   all.forEach(r => { (byMode[r.mode] = byMode[r.mode] || []).push(r); });
   const sum = Object.entries(byMode).map(([m, rs]) => {
-    const first = rs.filter(r => r.wrong.length === 0).length;
+    const first = rs.filter(r => r.wrong.length === 0 && !r.hint).length;
     const avg = (rs.reduce((s, r) => s + r.ms, 0) / rs.length / 1000).toFixed(1);
     return `<tr><td>${MODES[m] ? MODES[m].name : m}</td><td>${rs.length}</td><td>${first}（${Math.round(first / rs.length * 100)}%）</td><td>${avg}</td><td>${rs.filter(r => r.hint).length}</td></tr>`;
   }).join('');
   const hard = all.filter(r => r.wrong.length > 0 || r.ms > 20000 || r.hint)
     .slice(-40).reverse();
-  const rows = all.slice(-80).reverse().map(r => `<tr><td>${new Date(r.t).toLocaleString('zh-TW', { hour12: false })}</td><td>${MODES[r.mode] ? MODES[r.mode].name : r.mode}</td><td>${r.q}</td><td>${r.ans}</td><td>${(r.ms / 1000).toFixed(1)}</td><td>${r.wrong.join('、') || '一次對'}</td><td>${r.hint ? '有' : ''}</td></tr>`).join('');
+  const rows = all.slice(-80).reverse().map(r => `<tr><td>${new Date(r.t).toLocaleString('zh-TW', { hour12: false })}</td><td>${MODES[r.mode] ? MODES[r.mode].name : r.mode}</td><td>${r.q}</td><td>${r.ans}</td><td>${(r.ms / 1000).toFixed(1)}</td><td>${r.wrong.join('、') || (r.hint ? '' : '心算對')}</td><td>${r.hint ? '有' : ''}</td></tr>`).join('');
   app.innerHTML = `<div class="topbar"><button id="back">回首頁</button><span>老師紀錄（共 ${all.length} 題）</span><span></span></div>
     <div class="rec">
       <div class="tools"><button id="copy">複製全部紀錄</button><button id="clr">清除紀錄</button></div>
       <h2>各模式</h2>
-      <table><tr><th>模式</th><th>題數</th><th>一次就對</th><th>平均秒數</th><th>看格子</th></tr>${sum || '<tr><td colspan="5">還沒有紀錄</td></tr>'}</table>
+      <table><tr><th>模式</th><th>題數</th><th>心算就對</th><th>平均秒數</th><th>看格子</th></tr>${sum || '<tr><td colspan="5">還沒有紀錄</td></tr>'}</table>
       <h2>要注意的題目（錯過、超過 20 秒或看了格子）</h2>
       <table><tr><th>題目</th><th>秒數</th><th>錯誤</th><th>看格子</th></tr>${hard.map(r => `<tr><td>${r.q}</td><td>${(r.ms / 1000).toFixed(1)}</td><td>${r.wrong.join('、')}</td><td>${r.hint ? '有' : ''}</td></tr>`).join('') || '<tr><td colspan="4">沒有</td></tr>'}</table>
       <h2>最近 80 題</h2>
