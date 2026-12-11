@@ -39,6 +39,7 @@
   .keypad .del { font-size: 22px; background: #eee; }
   .feedback { font-size: 26px; min-height: 36px; color: #2e7d32; font-weight: bold; text-align: center; }
   .feedback.bad { color: #e5484d; }
+  .keypad .next-btn { grid-column: 1 / -1; height: 90px; font-size: 32px; border-radius: 16px; border: none; background: #4caf50; color: #fff; box-shadow: 0 4px 0 #2e7d32; font-weight: bold; }
   .hint-btn { font-size: 20px; padding: 10px 18px; border-radius: 12px; border: 2px solid #3b82f6; background: #fff; color: #3b82f6; }
   .done { font-size: 40px; text-align: center; margin-top: 60px; }
   .done button { margin-top: 30px; font-size: 28px; padding: 16px 40px; border-radius: 16px; border: none; background: #ffd56b; box-shadow: 0 4px 0 #d8a93a; }
@@ -156,13 +157,15 @@ function render(fb = '', bad = false) {
     <div class="frames">${c.showFrames ? st.frames.map(f => frameHTML(f, '', numbered)).join('') : ''}</div>
     ${!c.showFrames ? '<button class="hint-btn" id="hint">看格子</button>' : ''}
     <div class="prompt">${st.prompt}</div>
-    <div class="answer-row"><div class="ansbox${bad ? ' wrong' : ''}" id="ans">${c.input}</div></div>
+    <div class="answer-row"><div class="ansbox${bad ? ' wrong' : ''}" id="ans">${c.waitNext ? st.ans : c.input}</div></div>
     <div class="feedback${bad ? ' bad' : ''}">${fb}</div>
     <div class="keypad">
-      ${[1,2,3,4,5,6,7,8,9,0].map(n => `<button data-k="${n}">${n}</button>`).join('')}
+      ${c.waitNext ? '<button class="next-btn" id="next">下一題 →</button>' : `${[1,2,3,4,5,6,7,8,9,0].map(n => `<button data-k="${n}">${n}</button>`).join('')}
       <button class="del" data-k="del">倒退</button>
-      <button class="ok" data-k="ok">確定</button>
+      <button class="ok" data-k="ok">確定</button>`}
     </div>`;
+  const nx = document.getElementById('next');
+  if (nx) nx.onclick = () => { c.waitNext = false; c.locked = false; nextQuestion(); };
   document.getElementById('back').onclick = home;
   const h = document.getElementById('hint');
   if (h) h.onclick = () => { openFrames(c); render('我們用格子一步一步來'); };
@@ -187,8 +190,10 @@ function check() {
     c.locked = true;
     save({ t: new Date().toISOString(), mode: c.mode, q: c.q, ans: st.ans, wrong: c.wrong, ms: Date.now() - c.start, hint: c.hint });
     // 最後一步：顯示整句
+    // 退位減法：停在這題，等按「下一題」；其他模式自動跳
+    if (S.mode === 'sub') c.waitNext = true;
     render(c.hint ? `${c.final} ⭐` : `心算答對！${c.final} ⭐`);
-    setTimeout(() => { c.locked = false; nextQuestion(); }, 1600);
+    if (!c.waitNext) setTimeout(() => { c.locked = false; nextQuestion(); }, 1600);
   } else {
     if (c.mem) { c.wrong.push(`心算填${c.input}`); openFrames(c); return render('沒關係，看格子一步一步來', true); }
     c.wrong.push(`第${c.step + 1}步填${c.input}`);
