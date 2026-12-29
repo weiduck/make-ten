@@ -1231,7 +1231,7 @@ function finish() {
   $('rep').onclick = () => report(); $('h').onclick = home;
 }
 
-/* ==================== 進步紀錄：本機和分享連結用同一個畫面 ==================== */
+/* ==================== 進步紀錄 ==================== */
 function monday(ds) { const [y, m, d] = ds.split('-').map(Number), x = new Date(y, m - 1, d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return dstr(x); }
 function summary() {
   const lit = {}, st = replay((d, s) => { lit[d] = litCount(s); }), cs = catStats(st), byDay = {}, errs = {};
@@ -1266,25 +1266,10 @@ function chart(lit) {
     <polyline points="${pts}" fill="none" stroke="#16A34A" stroke-width="4"/>${lit.map((p, i) => `<circle cx="${x(i)}" cy="${y(p[1])}" r="4" fill="#16A34A"/>`).join('')}
     <text x="${x(L)}" y="${y(lit[L][1]) - 10}" text-anchor="end" font-size="20" font-weight="800" fill="#15803D">${lit[L][1]} 題</text></svg>`;
 }
-// 分享連結的內容不可信任：只留下數字和日期
-function clean(o) {
-  const N = v => v == null || !isFinite(+v) ? null : +v, D = v => /^\d{4}-\d\d-\d\d$/.test(v) ? v : '2000-01-01', A = v => Array.isArray(v) ? v : [];
-  const err = {}; Object.keys(ERRS).forEach(k => { if (o.err && N(o.err[k])) err[k] = N(o.err[k]); });
-  if (!/^[-0-4]{65}$/.test(o.box)) throw new Error('bad');
-  return { d: D(o.d), box: o.box, seen: N(o.seen) || 0, cmp: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => N(A(o.cmp)[i])), lit: A(o.lit).slice(0, 60).map(p => [D(p[0]), N(p[1]) || 0]),
-    wk: A(o.wk).slice(0, 30).map(w => [D(w[0]), ...[1, 2, 3, 4, 5, 6, 7].map(i => N(w[i]))]), cat: A(o.cat).filter(c => CATS[c[0]]).map(c => [c[0], ...[1, 2, 3, 4].map(i => N(c[i]))]), err };
-}
-function encode(R) { return btoa(JSON.stringify(R)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-function decode(s) { return clean(JSON.parse(atob(s.replace(/-/g, '+').replace(/_/g, '/')))); }
-function reportText(R) {
-  const v = verdict(R), w = weakCats(R), L = R.wk[R.wk.length - 1];
-  return [`【湊十練習進步紀錄 ${R.d}】`, `${v.t}。${v.p}`, `會了的題目：${[...R.box].filter(x => x >= 3).length} / ${FACTS.length} 題`,
-    L ? `這週練了 ${L[1]} 天，共 ${L[2]} 分鐘、${L[3]} 題` : '', w.length ? `接下來加強：${w.map(c => CATS[c[0]]).join('、')}` : ''].filter(Boolean).join('\n');
-}
-function report(shared) {
-  S = null; const R = shared || summary(), v = verdict(R), w = weakCats(R), c = R.cmp, s = x => x == null ? '—' : x + ' 秒', box = [...R.box].map(x => x === '-' ? -1 : +x), cmpOn = c[0] >= 20;
+function report() {
+  S = null; const R = summary(), v = verdict(R), w = weakCats(R), c = R.cmp, s = x => x == null ? '—' : x + ' 秒', box = [...R.box].map(x => x === '-' ? -1 : +x), cmpOn = c[0] >= 20;
   const errs = Object.entries(R.err).filter(e => e[0] !== 'other').sort((x, y) => y[1] - x[1]);
-  app.innerHTML = `<div class="topbar">${shared ? '<strong>📈 湊十練習進步紀錄</strong>' : '<button class="pill-btn" id="back">🏠 回首頁</button><button class="pill-btn" id="share">📤 傳給家長／老師</button>'}<span>${R.d}</span></div>
+  app.innerHTML = `<div class="topbar"><button class="pill-btn" id="back">🏠 回首頁</button><span>${R.d}</span></div>
   <div class="rec">
     <div class="verdict ${v.cls}"><b>${v.t}</b><p>${v.p}</p></div>
     ${cmpOn ? `<div class="cmp"><div>同樣 ${c[0]} 題，心算答對<strong>${c[1]} → ${c[2]} 題</strong></div><div>兩次都對的 ${c[3]} 題，想多久<strong>${s(c[4])} → ${s(c[5])}</strong></div></div>` : ''}
@@ -1296,16 +1281,10 @@ function report(shared) {
     <h2>每週紀錄</h2><table><tr><th>那週週一</th><th>天數</th><th>分鐘</th><th>題數</th><th>小考驗答對</th><th>想多久</th><th>每按一下</th></tr>
       ${R.wk.slice().reverse().map(x => `<tr><td>${x[0].slice(5)}</td><td>${x[1]}</td><td>${x[2]}</td><td>${x[3]}</td><td>${x[4] ? `${x[5]}/${x[4]}` : '—'}</td><td>${s(x[6])}</td><td>${s(x[7])}</td></tr>`).join('') || '<tr><td colspan="7">還沒有紀錄</td></tr>'}</table>
     <h2>怎麼算的</h2><p class="note">每天先做最多 ${CHECK_N} 題小考驗，${FACTS.length} 題輪流考，不挑難的，所以前後可以公平比較。之後的練習會集中在弱的題目，不拿來判斷進步。「想多久」已經扣掉按鍵盤的時間，手慢不會被當成不會算。5 秒內想出來算快，不同天都又對又快才算「會了」。</p>
-    ${shared ? '' : `<h2>老師工具</h2><p class="note">${cfg ? '紀錄會自動存到老師的 Google Drive。' : '紀錄只存在這台 iPad 的這個瀏覽器。'}換機器時，按「複製備份」，到新機器貼上再按「併入」。</p>
-      <div class="tools"><button id="bk">複製備份</button><button id="rs">併入備份</button></div><p><textarea id="bt" placeholder="備份文字貼在這裡"></textarea></p>`}
+    <h2>老師工具</h2><p class="note">${cfg ? '練習紀錄和分析會自動存到老師的 Google Drive。' : '紀錄只存在這台 iPad 的這個瀏覽器。'}換機器時，按「複製備份」，到新機器貼上再按「併入」。</p>
+      <div class="tools"><button id="bk">複製備份</button><button id="rs">併入備份</button></div><p><textarea id="bt" placeholder="備份文字貼在這裡"></textarea></p>
   </div>`;
-  if (shared) return;
   $('back').onclick = home;
-  $('share').onclick = async () => {
-    const url = location.href.split('#')[0] + '#r=' + encode(R), text = reportText(R);
-    try { if (navigator.share) { await navigator.share({ text: text + '\n完整紀錄：' + url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
-    copy(text + '\n完整紀錄：' + url, '已複製，貼到 Line 就能傳');
-  };
   $('bk').onclick = () => { const b = JSON.stringify(DB); $('bt').value = b; copy(b, '備份已複製'); };
   $('rs').onclick = () => { try { alert(`併入了 ${merge(JSON.parse($('bt').value))} 筆紀錄`); report(); } catch (e) { alert('這段文字不是完整的備份，沒有更動任何紀錄'); } };
 }
@@ -1346,6 +1325,14 @@ function dayRows(set) {
   return [...set].sort().map(d => { const n = DB.recs.filter(r => dstr(r.t) === d), c = n.filter(r => r.k === 'c'), D = DB.days[d] || {};
     return [d, Math.round((D.ms || 0) / 6000) / 10, D.done ? '是' : '', n.length, n.filter(r => r.ok).length, c.length, c.filter(r => r.ok).length, lit[d] || 0, d === T ? v : '', Math.round((D.ms || 0) / 1000)]; });
 }
+// 每天一列分析：結論、同題比較、弱點、常見錯誤
+function anaRow() {
+  const R = summary(), v = verdict(R), c = R.cmp, W = R.wk[R.wk.length - 1] || [], sec = x => x == null ? '—' : x + ' 秒';
+  const errs = Object.entries(R.err).filter(e => e[0] !== 'other').sort((x, y) => y[1] - x[1]).slice(0, 3);
+  return [R.d, v.t, v.p, c[0] >= 20 ? `${c[0]} 題：對 ${c[1]} → ${c[2]} 題` : `還不夠（${c[0]} / 20 題）`, c[0] >= 20 ? `${sec(c[4])} → ${sec(c[5])}` : '',
+    `${[...R.box].filter(x => x >= 3).length} / ${FACTS.length}`, weakCats(R).map(w => `${CATS[w[0]]}（最近 ${w[1]} 次對 ${w[2]} 次，想 ${sec(w[3])}）`).join('、') || '還看不出來',
+    errs.map(e => `${ERRS[e[0]]} ${e[1]} 次`).join('、'), `${W[1] || 0} 天、${W[2] || 0} 分鐘、${W[3] || 0} 題`];
+}
 async function sync() {
   if (!cfg) return; if (syncing) { again = true; return; } syncing = true; cloudBadge();
   try {
@@ -1355,15 +1342,13 @@ async function sync() {
       cfg.pulled = true; saveCfg(); if (got && !S && $('go')) home();
     }
     const list = unsent().slice(0, 2000), set = new Set(list.map(r => dstr(r.t))); if (today().ms > 0) set.add(dstr(now()));
-    if (list.length || set.size) await post({ days: dayRows(set), recs: list.map(r => [[`${dstr(r.t)} ${new Date(r.t).toTimeString().slice(0, 8)}`, { c: '小考驗', p: '練功', o: '舊版' }[r.k], FACTS[r.f].txt, r.ok ? '對' : '', r.th, r.x, r.h ? '有' : ''], [r.t, r.k, r.f, r.ok, r.th, r.x, r.h]]) });
+    if (list.length || set.size) await post({ ana: set.has(dstr(now())) ? [anaRow()] : [], days: dayRows(set), recs: list.map(r => [[`${dstr(r.t)} ${new Date(r.t).toTimeString().slice(0, 8)}`, { c: '小考驗', p: '練功', o: '舊版' }[r.k], FACTS[r.f].txt, r.ok ? '對' : '', r.th, r.x, r.h ? '有' : ''], [r.t, r.k, r.f, r.ok, r.th, r.x, r.h]]) });
     list.forEach(r => { r.s = 1; }); saveDB(); cfg.fail = false; cfg.at = now(); saveCfg(); if (unsent().length) again = true;
   } catch (e) { cfg.fail = true; again = false; saveCfg(); }
   syncing = false; cloudBadge(); if (again) { again = false; sync(); }
 }
 
 function boot() {
-  const m = location.hash.match(/^#r=(.+)$/);
-  if (m) { try { return report(decode(m[1])); } catch (e) { app.innerHTML = '<div class="done-card"><h1 class="done-title">這個連結不完整</h1><p>請重新傳一次進步紀錄。</p></div>'; return; } }
   setKey(location.hash); home(); sync();
 }
 window.addEventListener('hashchange', boot);
