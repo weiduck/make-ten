@@ -845,10 +845,14 @@
   .map { background: #FFF; border: 2px solid var(--border); border-radius: 18px; padding: 10px 14px; }
   .map h3 { margin: 0 0 6px; font-size: 18px; color: #92400E; }
   .tiles { display: flex; flex-wrap: wrap; gap: 5px; }
-  .tile { width: 58px; height: 32px; border-radius: 8px; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+  .tile { width: 58px; height: 40px; border-radius: 8px; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center;
     background: #F1EDE2; color: #8A8375; border: 1.5px solid #DDD5C2; }
   .tile.learn { background: #FEF3C7; color: #92400E; border-color: #FBBF24; }
   .tile.lit { background: #16A34A; color: #FFF; border-color: #15803D; }
+  .tile { flex-direction: column; line-height: 1.05; } .tile i { font-style: normal; font-size: 9px; letter-spacing: 1px; }
+  .feedback:has(.fam) { flex-direction: column; gap: 6px; height: auto; }
+  .fam { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 28px; font-size: 24px; font-weight: 800; color: #92400E; background: #FFFBEB; border: 2px solid #FCD34D; border-radius: 14px; padding: 8px 22px; }
+  .fam b { grid-column: 1 / -1; font-size: 16px; }
   .legend { font-size: 15px; font-weight: 700; color: var(--muted); text-align: center; }
   .home-btns { display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap; }
   .verdict { border-radius: 18px; padding: 16px 20px; background: #F1F5F9; border: 3px solid #94A3B8; }
@@ -863,7 +867,7 @@
   @media (orientation: landscape) and (min-width: 840px) {
     .home-wrap.daily { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 20px; align-items: center; }
     .home-left { gap: 20px !important; }
-    .tile { width: 54px; height: 30px; }
+    .tile { width: 54px; height: 38px; }
   }
   .home-left { display: flex; flex-direction: column; gap: 16px; align-items: center; width: 100%; }
   @media (max-width: 600px) { .cmp { grid-template-columns: 1fr; } .rec { padding: 12px; } td, th { padding: 5px 4px; font-size: 14px; } .tile { width: 52px; } }
@@ -965,7 +969,7 @@ function burstParticles(emojis = ['⭐', '🪙', '✨', '🎉']) {
   }
 }
 
-/* ==================== 題庫：固定 65 題 ==================== */
+/* ==================== 題庫：36 組（8+9、9+8、17−9、17−8 算同一組） ==================== */
 const OLD_KEY = 'make_ten_v1', KEY = 'make_ten_daily_v1';
 const DAY_MS = 10 * 60000;      // 每天 10 分鐘
 const CHECK_N = 12;             // 每天先抽查 12 題
@@ -975,9 +979,21 @@ const FACTS = [];
 for (let n = 1; n <= 9; n++) FACTS.push({ ty: 'ten', a: n, b: 10 - n, cat: 'ten' });
 for (let a = 9; a >= 6; a--) for (let b = a; b >= 2; b--) if (a + b > 10) FACTS.push({ ty: 'add', a, b, cat: 'a' + a });
 for (let b = 9; b >= 2; b--) for (let a = 11; a <= 9 + b; a++) FACTS.push({ ty: 'sub', a, b, cat: b >= 7 ? 's' + b : 's6' });
+// 10 以內（直式也會用到）。接在後面，舊紀錄的題號才不會跑掉
+for (let a = 2; a <= 7; a++) for (let b = 2; b <= a && a + b < 10; b++) FACTS.push({ ty: 'add', a, b, cat: 'ia' });
+for (let a = 4; a <= 9; a++) for (let b = 2; b <= a - 2; b++) FACTS.push({ ty: 'sub', a, b, cat: 'is' });
 FACTS.forEach((f, i) => { f.id = i; f.txt = f.ty === 'ten' ? `${f.a}+?` : f.ty === 'add' ? `${f.a}+${f.b}` : `${f.a}−${f.b}`; });
-const CATS = { ten: '湊十（幾加幾是 10）', a9: '9 加幾', a8: '8 加幾', a7: '7 加幾', a6: '6 加幾', s9: '減 9', s8: '減 8', s7: '減 7', s6: '減 2 到減 6' };
-const TYPES = { ten: '🏝️ 湊十沙灘', add: '🌋 過十火山', sub: '🏰 退位城堡' };
+// 每組三個數字：小的兩個 2–9。加 1、減 1、加 0 是規則，不用背，不放進來
+const FAMS = [];
+for (let a = 2; a <= 9; a++) for (let b = 2; b <= a; b++) {
+  const c = a + b, i = FAMS.length, fs = FACTS.filter(f => c === 10 ? f.ty === 'ten' && (f.a === a || f.a === b) : f.ty === 'add' ? f.a === a && f.b === b : f.ty === 'sub' && f.a === c && (f.b === a || f.b === b));
+  fs.forEach(f => { f.fam = i; }); FAMS.push({ id: i, a, b, c, fs: fs.map(f => f.id), txt: `${a}+${b}`, ty: c < 10 ? 'in' : c === 10 ? 'ten' : 'over' });
+}
+const ACTIVE = FACTS.filter(f => f.fam != null);
+// 小考驗固定考 71 題：每組兩題，一題加、一題減（減的考比較大的數）；湊 10 的組考兩個方向，5+5 只有一題
+const CHK = ACTIVE.filter(f => f.ty !== 'sub' || f.b === FAMS[f.fam].a);
+const CATS = { ia: '10 以內的加法', is: '10 以內的減法', ten: '湊十（幾加幾是 10）', a9: '9 加幾', a8: '8 加幾', a7: '7 加幾', a6: '6 加幾', s9: '減 9', s8: '減 8', s7: '減 7', s6: '減 2 到減 6' };
+const TYPES = { in: '🏝️ 10 以內沙灘', ten: '🏰 湊十城堡', over: '🌋 過十火山' };
 const ERRS = { plus: '把減號看成加號', one: '差 1', ten: '差 10（漏掉或多了 10）', flip: '個位減反了（用大的減小的）', other: '其他' };
 
 /* ==================== 紀錄 ==================== */
@@ -1030,7 +1046,11 @@ function replay(onDay) {
   if (onDay && day) onDay(day, st);
   return st;
 }
-function litCount(st) { return st.filter(s => s.box >= 3).length; }
+// 一組的加法和減法全部會了，這盞燈才亮
+function famBox(st) { return FAMS.map(F => { const b = F.fs.map(f => st[f].box); return b.every(x => x >= 3) ? 3 : Math.max(...b) >= 0 ? 1 : -1; }); }
+function famPips(st) { return FAMS.map(F => F.fs.map(f => st[f].box >= 3 ? 1 : 0)); }
+function dotCount(st) { return ACTIVE.filter(f => st[f.id].box >= 3).length; } // 單題小燈
+function litCount(st) { return famBox(st).filter(b => b >= 3).length; }
 function catStats(st) {
   const out = {};
   FACTS.forEach((f, i) => { const c = out[f.cat] || (out[f.cat] = { n: 0, ok: 0, quick: 0, th: [] });
@@ -1040,40 +1060,43 @@ function catStats(st) {
 }
 function errType(f, x) {
   if (x == null) return null; const ans = f.ty === 'ten' ? f.b : f.ty === 'add' ? f.a + f.b : f.a - f.b;
-  if (f.ty === 'sub' && x === f.a + f.b) return 'plus';
+  if (f.ty === 'sub' && x === f.a + f.b || f.ty === 'ten' && x === f.a + 10) return 'plus';
   if (Math.abs(x - ans) === 1) return 'one';
   if (Math.abs(x - ans) === 10) return 'ten';
-  if (f.ty === 'sub' && (x === f.b - f.a % 10 || x === 10 + f.b - f.a % 10)) return 'flip';
+  if (f.ty === 'sub' && f.a > 10 && (x === f.b - f.a % 10 || x === 10 + f.b - f.a % 10)) return 'flip';
   return 'other';
 }
 
 /* ==================== 選題 ==================== */
 function rand(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
 function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
-// 抽查：65 題輪流考，全部考過一輪才考第二輪；三種題型照比例出
+// 抽查：CHK 輪流考，全部考過一輪才考第二輪；加、減、湊十照比例出，同一組不在同一天考兩題（答完會看到整組答案）
 function pickCheck() {
-  const st = replay(), c = st.map(s => s.checks.length), round = Math.min(...c);
-  const left = FACTS.filter(f => c[f.id] === round);
-  const frac = ty => left.filter(f => f.ty === ty).length / FACTS.filter(f => f.ty === ty).length;
-  const top = Math.max(...Object.keys(TYPES).map(frac));
+  const st = replay(), n = f => st[f.id].checks.length, round = Math.min(...CHK.map(n)), d = dstr(now());
+  const seen = new Set(DB.recs.filter(r => dstr(r.t) === d).map(r => FACTS[r.f].fam));
+  let left = CHK.filter(f => n(f) === round); const fresh = left.filter(f => !seen.has(f.fam)); if (fresh.length) left = fresh;
+  const frac = ty => left.filter(f => f.ty === ty).length / CHK.filter(f => f.ty === ty).length;
+  const top = Math.max(...['ten', 'add', 'sub'].map(frac));
   return pick(left.filter(f => frac(f.ty) === top)).id;
 }
-// 練習：七成練最弱的 4 題，三成複習會的；答錯的隔兩題再出現；練熟了就換下一個弱點
+// 練習：七成練最弱的 4 組（同一組的加減一起練），三成複習會的；答錯的隔兩題再出現；練熟了就換下一組
 function pickPractice() {
-  const st = replay(), cs = catStats(st), d = dstr(now()), recent = S.seen.slice(-2);
-  const due = S.retry.findIndex(r => r.at <= S.seen.length && !recent.includes(r.f));
+  const st = replay(), cs = catStats(st), d = dstr(now()), fam = f => FACTS[f].fam, recent = S.seen.slice(-2).map(fam), good = f => S.good[f] || 0;
+  const due = S.retry.findIndex(r => r.at <= S.seen.length && !recent.includes(fam(r.f)));
   if (due >= 0) return S.retry.splice(due, 1)[0].f;
-  const free = f => !recent.includes(f.id);
   if (Math.random() < 0.3) {
-    const known = FACTS.filter(f => free(f) && st[f.id].box >= 2 && !S.focus.includes(f.id));
+    const known = ACTIVE.filter(f => !recent.includes(f.fam) && st[f.id].box >= 2 && !S.focus.includes(f.fam));
     const fresh = known.filter(f => st[f.id].last !== d);
     if (known.length) return pick(fresh.length ? fresh : known).id;
   }
-  S.focus = S.focus.filter(f => (S.good[f] || 0) < 2);
-  const score = f => { const b = st[f.id].box; return (b < 0 ? 1.5 : b) - cs[f.cat].weak - (f.ty === 'ten' && b >= 0 && b <= 1 ? 0.5 : 0) + ((S.good[f.id] || 0) >= 2 ? 10 : 0); };
-  FACTS.map(f => [score(f), Math.random(), f.id]).sort((x, y) => x[0] - y[0] || x[1] - y[1])
+  const done = F => F.fs.every(f => good(f) >= 1 || (st[f].box >= 3 && st[f].last === d));
+  S.focus = S.focus.filter(i => !done(FAMS[i]));
+  const one = f => { const b = st[f].box; return (b < 0 ? 1.5 : b) - cs[FACTS[f].cat].weak; };
+  const score = F => Math.min(...F.fs.map(one)) + (F.ty === 'over' ? 0 : 0.1) + (done(F) ? 10 : 0);
+  FAMS.map(F => [score(F), Math.random(), F.id]).sort((x, y) => x[0] - y[0] || x[1] - y[1])
     .forEach(([, , id]) => { if (S.focus.length < 4 && !S.focus.includes(id)) S.focus.push(id); });
-  return pick(S.focus.filter(id => !recent.includes(id)));
+  const F = FAMS[pick(S.focus.filter(i => !recent.includes(i)))];
+  return F.fs.map(f => [good(f), st[f].box, Math.random(), f]).sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2])[0][3];
 }
 function fill(spec) {
   const out = []; spec.forEach(([c, n]) => { for (let i = 0; i < n; i++) out.push(c); });
@@ -1081,28 +1104,38 @@ function fill(spec) {
 }
 function makeQuestion(id) {
   const f = FACTS[id];
+  if (f.ty === 'ten' && Math.random() < 0.5) { const n = f.a; return { f: id, q: `10 − ${n}`, final: `10 − ${n} = ${10 - n}`, total: 10 - n, memPrompt: '心算看看，答案是多少？', steps: [
+    { prompt: `10 個拿走 ${n} 個，剩幾個？`, ans: 10 - n, frames: [fill([['x', n], ['r', 10 - n]])] } ] }; }
   if (f.ty === 'ten') { const n = f.a; return { f: id, q: `${n} + ？ = 10`, final: `${n} 和 ${10 - n} 合起來是 10`, total: 10 - n, memPrompt: `${n} 再加幾個就滿 10？`, steps: [
     { prompt: `${n} 再加幾個就滿 10？數空格`, ans: 10 - n, frames: [fill([['r', n]])] } ] }; }
   if (f.ty === 'add') {
     const { a, b } = f, sw = Math.random() < 0.5, show = sw ? `${b} + ${a}` : `${a} + ${b}`, need = 10 - a, rest = b - need;
+    if (a + b < 10) return { f: id, q: show, final: `${show} = ${a + b}`, total: a + b, memPrompt: '心算看看，答案是多少？', steps: [
+      { prompt: `${a} 個和 ${b} 個，合起來是多少？`, ans: a + b, frames: [fill([['r', a], ['b', b]])] } ] };
     return { f: id, q: show, final: `${show} = ${a + b}`, total: a + b, memPrompt: '心算看看，答案是多少？', steps: [
       { prompt: `${a} 還差幾個就滿 10？${sw && a !== b ? `（先看大的 ${a}）` : ''}`, ans: need, frames: [fill([['r', a]]), fill([['b', b]])] },
       { prompt: `${b} 搬走 ${need} 個，還剩幾個？`, ans: rest, frames: [fill([['r', a], ['b', need]]), fill([['b', rest], ['g', need]])] },
       { prompt: `10 和 ${rest} 合起來是多少？`, ans: 10 + rest, frames: [fill([['r', a], ['b', need]]), fill([['b', rest]])] } ] };
   }
   const { a, b } = f, ones = a - 10, left = 10 - b;
+  if (a < 10) return { f: id, q: `${a} − ${b}`, final: `${a} − ${b} = ${a - b}`, total: a - b, memPrompt: '心算看看，答案是多少？', steps: [
+    { prompt: `${a} 個拿走 ${b} 個，剩幾個？`, ans: a - b, frames: [fill([['x', b], ['r', a - b]])] } ] };
   return { f: id, q: `${a} − ${b}`, final: `${a} − ${b} = ${a - b}`, total: a - b, memPrompt: '心算看看，答案是多少？', steps: [
     { prompt: `${a} 是 10 和 ${ones}。從 10 拿走 ${b} 個，剩幾個？`, ans: left, frames: [fill([['r', 10]]), fill([['r', ones]])] },
     { prompt: `${left} 和 ${ones} 合起來是多少？`, ans: left + ones, frames: [fill([['x', b], ['r', left]]), fill([['r', ones]])] } ] };
 }
 
+// 答完把整組一起看：記住一組，加減都會
+function famLine(id) { const { a, b, c } = FAMS[FACTS[id].fam], l = a === b ? [`${a}+${b}=${c}`, `${c}−${a}=${b}`] : [`${a}+${b}=${c}`, `${b}+${a}=${c}`, `${c}−${a}=${b}`, `${c}−${b}=${a}`]; return `<div class="fam"><b>記一組就好</b>${l.map(x => `<span>${x}</span>`).join('')}</div>`; }
+
 /* ==================== 首頁 ==================== */
 const $ = id => document.getElementById(id);
-function mapsHTML(box) {
-  return `<div class="maps">${Object.entries(TYPES).map(([ty, name]) => { const fs = FACTS.filter(f => f.ty === ty);
+function mapsHTML(st) {
+  const box = famBox(st), pips = famPips(st);
+  return `<div class="maps">${Object.entries(TYPES).map(([ty, name]) => { const fs = FAMS.filter(f => f.ty === ty);
     return `<div class="map"><h3>${name}　${fs.filter(f => box[f.id] >= 3).length} / ${fs.length}</h3><div class="tiles">${fs.map(f =>
-      `<span class="tile ${box[f.id] >= 3 ? 'lit' : box[f.id] >= 0 ? 'learn' : ''}">${f.txt}</span>`).join('')}</div></div>`; }).join('')}
-    <div class="legend">🟩 會了（不同天都又對又快）　🟨 練習中　⬜ 還沒遇到</div></div>`;
+      `<span class="tile ${box[f.id] >= 3 ? 'lit' : box[f.id] >= 0 ? 'learn' : ''}">${f.txt}<i>${pips[f.id].map(p => p ? '●' : '○').join('')}</i></span>`).join('')}</div></div>`; }).join('')}
+    <div class="legend">🟩 整組會了　🟨 練習中　⬜ 還沒遇到　● 加法或減法會了一題</div></div>`;
 }
 function daysHTML() {
   let h = ''; for (let i = 6; i >= 0; i--) { const d = new Date(now()); d.setDate(d.getDate() - i); const x = DB.days[dstr(d)];
@@ -1113,7 +1146,7 @@ function home() {
   S = null; const t = today(), st = replay(), lit = litCount(st), left = Math.max(1, Math.ceil((DAY_MS - t.ms) / 60000));
   app.innerHTML = `
     <div class="topbar"><div class="hud-badge">🐶 小柴犬探險隊</div><div class="hud-group">
-      <div class="hud-badge" id="cloud" hidden></div><div class="hud-badge">💡 ${lit} / ${FACTS.length}</div><button class="pill-btn" id="sndBtn">${soundOn ? '🔊' : '🔇'}</button></div></div>
+      <div class="hud-badge" id="cloud" hidden></div><div class="hud-badge">● ${dotCount(st)} / ${ACTIVE.length}</div><div class="hud-badge">💡 ${lit} / ${FAMS.length}</div><button class="pill-btn" id="sndBtn">${soundOn ? '🔊' : '🔇'}</button></div></div>
     <div class="home-wrap daily"><div class="home-left">
       <div class="hero-banner"><div class="hero-mascot">🐶</div><div class="hero-text"><h1>湊十冒險島</h1>
         <p>${t.done ? '今天的探險完成了，明天見！' : '每天 10 分鐘，把島上的燈點亮！'}</p></div></div>
@@ -1121,7 +1154,7 @@ function home() {
       <div class="home-btns">${t.done ? '<button class="go-btn bonus" id="go">還想玩 10 題</button>'
         : `<button class="go-btn" id="go">${t.ms > 0 ? `繼續探險（還有 ${left} 分鐘）` : '開始今天的探險 🚀'}</button>`}
         <button class="pill-btn" id="rep">📈 我的進步</button></div>
-    </div>${mapsHTML(st.map(s => s.box))}</div>`;
+    </div>${mapsHTML(st)}</div>`;
   $('sndBtn').onclick = () => { soundOn = !soundOn; playTone('tap'); home(); };
   $('go').onclick = () => { playTone('step'); start(t.done); };
   $('rep').onclick = () => { playTone('tap'); report(); }; cloudBadge();
@@ -1134,7 +1167,7 @@ function start(bonus) {
 }
 function litSet() { // 今天開始前就亮的燈
   const d = dstr(now()), all = DB.recs; DB.recs = all.filter(r => dstr(r.t) !== d);
-  const s = replay().map(x => x.box >= 3); DB.recs = all; return s;
+  const s = famBox(replay()).map(b => b >= 3); DB.recs = all; return s;
 }
 function checksToday() { const d = dstr(now()); return DB.recs.filter(r => r.k === 'c' && dstr(r.t) === d).length; }
 function nextQuestion() {
@@ -1210,7 +1243,7 @@ function check() {
     c.input = ''; c.stepWrong = 0;
     if (!c.mem && c.step < c.steps.length - 1) { c.step++; playTone('step'); return render('答對這一步了！繼續下一步 ✨'); }
     c.waitNext = true; playTone('win'); burstParticles(c.mem ? ['⭐', '⚡', '🎉'] : ['⭐', '✨']);
-    return render(c.mem ? `心算答對！${c.final} ⭐` : `算出來了！${c.final} ⭐`);
+    return render(c.mem ? `心算答對！${c.final} ⭐${famLine(c.f)}` : `算出來了！${c.final} ⭐${famLine(c.f)}`);
   }
   playTone('gentle'); S.combo = 0;
   if (c.mem) { logFirst(c, false, v, false); const e = errType(FACTS[c.f], v); openFrames(c);
@@ -1219,12 +1252,12 @@ function check() {
 }
 function finish() {
   if (!S.bonus) { today().done = true; } saveDB(); sync();
-  const st = replay(), d = dstr(now()), fresh = FACTS.filter(f => st[f.id].box >= 3 && !S.litBefore[f.id]);
+  const st = replay(), d = dstr(now()), fb = famBox(st), fresh = FAMS.filter(f => fb[f.id] >= 3 && !S.litBefore[f.id]);
   const n = DB.recs.filter(r => dstr(r.t) === d && r.k !== 'o'), hard = [...new Set(n.filter(r => !r.ok).map(r => r.f))].filter(f => st[f].box < 2).slice(0, 3);
-  const soon = st.filter(x => x.box === 2 && x.up === d).length;
+  const soon = ACTIVE.filter(f => st[f.id].box === 2 && st[f.id].up === d).length;
   S.cur = null; playTone('grand'); setTimeout(() => burstParticles(['🏆', '⭐', '🎉', '🎊']), 150);
   app.innerHTML = `<div class="done-card"><div class="done-trophy">🏆</div><h1 class="done-title">今天的探險完成！</h1>
-    <div class="done-stats"><div class="stat-pill">✏️ 今天做了 ${n.length} 題</div><div class="stat-pill">⚡ 心算答對 ${n.filter(r => r.ok).length} 題</div>${litCount(st) ? `<div class="stat-pill">💡 亮了 ${litCount(st)} / ${FACTS.length} 盞燈</div>` : ''}${soon ? `<div class="stat-pill">🌱 改天再答對就會亮：${soon} 盞</div>` : ''}</div>
+    <div class="done-stats"><div class="stat-pill">✏️ 今天做了 ${n.length} 題</div><div class="stat-pill">⚡ 心算答對 ${n.filter(r => r.ok).length} 題</div>${dotCount(st) ? `<div class="stat-pill">● 記住了 ${dotCount(st)} / ${ACTIVE.length} 題</div>` : ''}${litCount(st) ? `<div class="stat-pill">💡 亮了 ${litCount(st)} / ${FAMS.length} 盞燈</div>` : ''}${soon ? `<div class="stat-pill">🌱 改天再答對就記住了：${soon} 題</div>` : ''}</div>
     ${fresh.length ? `<div class="stat-pill" style="background:#DCFCE7;border-color:#22C55E;color:#15803D">今天新點亮 ${fresh.length} 盞：${fresh.slice(0, 8).map(f => f.txt).join('、')}${fresh.length > 8 ? '…' : ''}</div>` : ''}
     ${hard.length ? `<div class="feedback bad">下次再練：${hard.map(f => FACTS[f].txt).join('、')}</div>` : ''}
     <div class="done-btns"><button class="btn-again" id="rep">看我的進步 📈</button><button class="btn-map" id="h">回首頁</button></div></div>`;
@@ -1234,7 +1267,7 @@ function finish() {
 /* ==================== 進步紀錄 ==================== */
 function monday(ds) { const [y, m, d] = ds.split('-').map(Number), x = new Date(y, m - 1, d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return dstr(x); }
 function summary() {
-  const lit = {}, st = replay((d, s) => { lit[d] = litCount(s); }), cs = catStats(st), byDay = {}, errs = {};
+  const lit = {}, st = replay((d, s) => { lit[d] = dotCount(s); }), cs = catStats(st), byDay = {}, errs = {};
   DB.recs.forEach(r => { const d = dstr(r.t); (byDay[d] = byDay[d] || []).push(r); });
   const recentT = now() - 14 * 864e5;
   DB.recs.filter(r => !r.ok && r.t > recentT).forEach(r => { const e = errType(FACTS[r.f], r.x); if (e) errs[e] = (errs[e] || 0) + 1; });
@@ -1243,7 +1276,7 @@ function summary() {
     w.d++; w.ms += D.ms || 0; w.n += byDay[d].length; w.c.push(...byDay[d].filter(r => r.k === 'c')); if (D.tap) w.tap.push(D.tap); });
   const pairs = st.filter(s => s.checks.length >= 2).map(s => [s.checks[0], s.checks[s.checks.length - 1]]), both = pairs.filter(p => p[0].ok && p[1].ok);
   const r1 = x => x == null ? null : Math.round(x * 10) / 10;
-  return { v: 1, d: dstr(now()), box: st.map(s => s.box < 0 ? '-' : s.box).join(''), seen: st.filter(s => s.checks.length).length,
+  return { v: 1, d: dstr(now()), box: famBox(st).map(b => b < 0 ? '-' : b).join(''), st, seen: st.filter(s => s.checks.length).length,
     cmp: [pairs.length, pairs.filter(p => p[0].ok).length, pairs.filter(p => p[1].ok).length, both.length, r1(median(both.map(p => p[0].th))), r1(median(both.map(p => p[1].th))), pairs.filter(p => !p[0].ok && p[1].ok).length, pairs.filter(p => p[0].ok && !p[1].ok).length, both.filter(p => p[1].th <= p[0].th - 1).length, both.filter(p => p[1].th >= p[0].th + 1).length],
     lit: Object.keys(lit).sort().slice(-40).map(d => [d, lit[d]]),
     wk: Object.keys(wk).sort().slice(-20).map(k => { const w = wk[k]; return [k, w.d, Math.round(w.ms / 60000), w.n, w.c.length, w.c.filter(r => r.ok).length, r1(median(w.c.filter(r => r.ok).map(r => r.th))), r1(median(w.tap))]; }),
@@ -1251,7 +1284,7 @@ function summary() {
 }
 function verdict(R) {
   const [n, a, b, m, t1, t2, gain, loss, qk, sl] = R.cmp;
-  if (n < 20) return { cls: '', key: 'wait', t: '還在找起點，先不下結論', p: `小考驗已經考過 ${R.seen} / ${FACTS.length} 題。全部考過一輪後，會再考同樣的題目，滿 20 題就能比較（目前 ${n} 題）。` };
+  if (n < 20) return { cls: '', key: 'wait', t: '還在找起點，先不下結論', p: `小考驗已經考過 ${R.seen} / ${CHK.length} 題。全部考過一輪後，會再考同樣的題目，滿 20 題就能比較（目前 ${n} 題）。` };
   const d = (b - a) / n, tr = m >= 8 && t1 >= 1 ? t2 / t1 : 1, fast = tr <= 0.8 && qk - sl >= 1.96 * Math.sqrt(qk + sl), sure = Math.abs(gain - loss) >= 1.96 * Math.sqrt(gain + loss); // 變化要大過運氣好壞才算數
   if ((d >= 0.1 && sure) || (d >= -0.03 && fast)) return { cls: 'up', key: 'up', t: '有進步 🎉', p: d >= 0.1 && sure ? `同樣 ${n} 題，心算答對從 ${a} 題變成 ${b} 題。` : `同樣 ${n} 題，答對的差不多，但想得比較快。` };
   if (d <= -0.1 && sure) return { cls: 'down', key: 'down', t: '這陣子比較不穩', p: `同樣 ${n} 題，心算答對從 ${a} 題變成 ${b} 題。先看看是不是累了或中斷了幾天。` };
@@ -1260,14 +1293,14 @@ function verdict(R) {
 function weakCats(R) { return R.cat.filter(c => c[1] >= 3 && c[4] >= 25).sort((x, y) => y[4] - x[4]).slice(0, 3); }
 function chart(lit) {
   if (lit.length < 2) return '<p class="note">練滿兩天就會出現曲線。</p>';
-  const W = 640, H = 190, max = FACTS.length, x = i => 40 + i * (W - 60) / (lit.length - 1), y = v => H - 28 - v / max * (H - 50), pts = lit.map((p, i) => `${x(i)},${y(p[1])}`).join(' '), L = lit.length - 1;
+  const W = 640, H = 190, max = ACTIVE.length, x = i => 40 + i * (W - 60) / (lit.length - 1), y = v => H - 28 - v / max * (H - 64), pts = lit.map((p, i) => `${x(i)},${y(p[1])}`).join(' '), L = lit.length - 1;
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="會了的題數"><g stroke="#E5DEC9">${[0, max].map(v => `<line x1="40" x2="${W - 20}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>
     <g font-size="15" fill="#6E6A63"><text x="10" y="${y(0) + 5}">0</text><text x="10" y="${y(max) + 5}">${max}</text><text x="40" y="${H - 6}">${lit[0][0].slice(5)}</text><text x="${W - 20}" y="${H - 6}" text-anchor="end">${lit[L][0].slice(5)}</text></g>
     <polyline points="${pts}" fill="none" stroke="#16A34A" stroke-width="4"/>${lit.map((p, i) => `<circle cx="${x(i)}" cy="${y(p[1])}" r="4" fill="#16A34A"/>`).join('')}
     <text x="${x(L)}" y="${y(lit[L][1]) - 10}" text-anchor="end" font-size="20" font-weight="800" fill="#15803D">${lit[L][1]} 題</text></svg>`;
 }
 function report() {
-  S = null; const R = summary(), v = verdict(R), w = weakCats(R), c = R.cmp, s = x => x == null ? '—' : x + ' 秒', box = [...R.box].map(x => x === '-' ? -1 : +x), cmpOn = c[0] >= 20;
+  S = null; const R = summary(), v = verdict(R), w = weakCats(R), c = R.cmp, s = x => x == null ? '—' : x + ' 秒', cmpOn = c[0] >= 20;
   const errs = Object.entries(R.err).filter(e => e[0] !== 'other').sort((x, y) => y[1] - x[1]);
   app.innerHTML = `<div class="topbar"><button class="pill-btn" id="back">🏠 回首頁</button><span>${R.d}</span></div>
   <div class="rec">
@@ -1275,12 +1308,12 @@ function report() {
     ${cmpOn ? `<div class="cmp"><div>同樣 ${c[0]} 題，心算答對<strong>${c[1]} → ${c[2]} 題</strong></div><div>兩次都對的 ${c[3]} 題，想多久<strong>${s(c[4])} → ${s(c[5])}</strong></div></div>` : ''}
     <h2>接下來加強什麼</h2>${w.length ? `<ul>${w.map(x => `<li><b>${CATS[x[0]]}</b>：最近 ${x[1]} 次心算對 ${x[2]} 次，對的時候大約想 ${s(x[3])}</li>`).join('')}</ul>` : '<p>目前沒有特別弱的地方，或題目還做得不夠多。</p>'}
     ${errs.length ? `<p>最近 14 天常見的錯：${errs.slice(0, 3).map(e => `${ERRS[e[0]]}（${e[1]} 次）`).join('、')}</p>` : ''}
-    <h2>會了的題數</h2>${chart(R.lit)}
+    <h2>會了的題數（${FAMS.length} 組拆成 ${ACTIVE.length} 題加減）</h2>${chart(R.lit)}
     <p class="note">剛開始幾天會上升得比較快，因為還在認識他本來就會的題目。有沒有進步，以最上面「同樣題目比一比」為準。</p>
-    ${mapsHTML(box)}
+    ${mapsHTML(R.st)}
     <h2>每週紀錄</h2><table><tr><th>那週週一</th><th>天數</th><th>分鐘</th><th>題數</th><th>小考驗答對</th><th>想多久</th><th>每按一下</th></tr>
       ${R.wk.slice().reverse().map(x => `<tr><td>${x[0].slice(5)}</td><td>${x[1]}</td><td>${x[2]}</td><td>${x[3]}</td><td>${x[4] ? `${x[5]}/${x[4]}` : '—'}</td><td>${s(x[6])}</td><td>${s(x[7])}</td></tr>`).join('') || '<tr><td colspan="7">還沒有紀錄</td></tr>'}</table>
-    <h2>怎麼算的</h2><p class="note">每天先做最多 ${CHECK_N} 題小考驗，${FACTS.length} 題輪流考，不挑難的，所以前後可以公平比較。之後的練習會集中在弱的題目，不拿來判斷進步。「想多久」已經扣掉按鍵盤的時間，手慢不會被當成不會算。5 秒內想出來算快，不同天都又對又快才算「會了」。</p>
+    <h2>怎麼算的</h2><p class="note">每天先做最多 ${CHECK_N} 題小考驗，${CHK.length} 題輪流考，不挑難的，所以前後可以公平比較。之後的練習會集中在弱的題目，不拿來判斷進步。「想多久」已經扣掉按鍵盤的時間，手慢不會被當成不會算。5 秒內想出來算快，不同天都又對又快才算會一題，同一組的加法和減法都會了，才算「整組會了」。加 1、減 1、加 0 是規則，不列入。</p>
     <h2>老師工具</h2><p class="note">${cfg ? '練習紀錄和分析會自動存到老師的 Google Drive。' : '紀錄只存在這台 iPad 的這個瀏覽器。'}換機器時，按「複製備份」，到新機器貼上再按「併入」。</p>
       <div class="tools"><button id="bk">複製備份</button><button id="rs">併入備份</button></div><p><textarea id="bt" placeholder="備份文字貼在這裡"></textarea></p>
   </div>`;
@@ -1330,7 +1363,7 @@ function anaRow() {
   const R = summary(), v = verdict(R), c = R.cmp, W = R.wk[R.wk.length - 1] || [], sec = x => x == null ? '—' : x + ' 秒';
   const errs = Object.entries(R.err).filter(e => e[0] !== 'other').sort((x, y) => y[1] - x[1]).slice(0, 3);
   return [R.d, v.t, v.p, c[0] >= 20 ? `${c[0]} 題：對 ${c[1]} → ${c[2]} 題` : `還不夠（${c[0]} / 20 題）`, c[0] >= 20 ? `${sec(c[4])} → ${sec(c[5])}` : '',
-    `${[...R.box].filter(x => x >= 3).length} / ${FACTS.length}`, weakCats(R).map(w => `${CATS[w[0]]}（最近 ${w[1]} 次對 ${w[2]} 次，想 ${sec(w[3])}）`).join('、') || '還看不出來',
+    `${[...R.box].filter(x => x >= 3).length} / ${FAMS.length} 組（${dotCount(R.st)} / ${ACTIVE.length} 題）`, weakCats(R).map(w => `${CATS[w[0]]}（最近 ${w[1]} 次對 ${w[2]} 次，想 ${sec(w[3])}）`).join('、') || '還看不出來',
     errs.map(e => `${ERRS[e[0]]} ${e[1]} 次`).join('、'), `${W[1] || 0} 天、${W[2] || 0} 分鐘、${W[3] || 0} 題`];
 }
 async function sync() {
